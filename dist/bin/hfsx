@@ -6,5 +6,5 @@ if [ $? -ne 0 ]; then
     echo "         Script will only work if invoked from its parent directory."
     BASEDIR="."
 fi
-
-java -cp "${BASEDIR}/../lib/hfsx.jar" org.catacombae.hfsexplorer.HFSExplorer "$@"
+LIB="${BASEDIR}/../lib"
+java -cp "${LIB}/commons-lang3-3.22.0.jar:${LIB}/commons-text-1.15.0.jar:${LIB}/hfsx.jar" org.catacombae.hfsexplorer.HFSExplorer "$@"

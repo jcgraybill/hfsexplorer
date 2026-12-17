@@ -22,8 +22,10 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.rmi.server.Operation;
 import java.util.ArrayList;
 import java.util.LinkedList;
+import org.apache.commons.text.StringEscapeUtils;
 import org.catacombae.io.ReadableFileStream;
 import org.catacombae.io.ReadableRandomAccessStream;
 import org.catacombae.storage.io.win32.ReadableWin32FileStream;
@@ -89,7 +91,8 @@ public class HFSExplorer {
 	BROWSE,
 	FRAGCHECK,
 	TEST,
-	SYSTEMFILEINFO;
+	SYSTEMFILEINFO,
+	EXPORT;
 
 	private final LinkedList<String> argsList = new LinkedList<String>();
 	public void addArg(String argument) {
@@ -180,6 +183,9 @@ public class HFSExplorer {
 //                break;
             case SYSTEMFILEINFO:
                 operationSystemFileInfo(operation, isoRaf, offset, length);
+                break;
+            case EXPORT:
+                operationExport(operation, isoRaf, offset, length);
                 break;
             default:
                 throw new RuntimeException("Unknown operation: " + operation);
@@ -1001,7 +1007,85 @@ public class HFSExplorer {
 	}
     }
 
-    public static void printUsageInfo() {
+    private static void operationExport(Operation op, ReadableRandomAccessStream hfsFile, long fsOffset, long fsLength) {
+        DataLocator inputDataLocator = new ReadableStreamDataLocator(
+                new ReadableConcatenatedStream(hfsFile, fsOffset, fsLength));
+
+        FileSystemMajorType[] fsTypes =
+                FileSystemDetector.detectFileSystem(inputDataLocator);
+
+        FileSystemMajorType hfsType = null;
+        outer:
+        for(FileSystemMajorType type : fsTypes) {
+            switch(type) {
+                case APPLE_HFS:
+                case APPLE_HFS_PLUS:
+                case APPLE_HFSX:
+                    if(hfsType != null)
+                        throw new RuntimeException("Conflicting file system " +
+                                "types: Detected both " + hfsType + " and " +
+                                type + ".");
+                    hfsType = type;
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        if(hfsType == null) {
+            System.err.println("No HFS file system found.");
+            System.exit(1);
+        }
+        else
+            System.out.println("Detected a " + hfsType + " file system.");
+
+        FileSystemHandlerFactory fact = hfsType.createDefaultHandlerFactory();
+        FileSystemHandler fsHandler = fact.createHandler(inputDataLocator);
+
+        HFSCommonFileSystemHandler hfsHandler;
+        if(fsHandler instanceof HFSCommonFileSystemHandler)
+            hfsHandler = (HFSCommonFileSystemHandler) fsHandler;
+        else
+            throw new RuntimeException("Unexpected HFS fsHandler type: " +
+                    fsHandler.getClass());
+
+	HFSVolume fsView = hfsHandler.getFSView();
+	CommonHFSCatalogFolderRecord rootRecord = fsView.getCatalogFile().getRootFolder();
+	CommonHFSCatalogFolderRecord currentDir = rootRecord;
+	traverseAndExport(fsView, rootRecord);
+	}
+
+	private static void traverseAndExport(HFSVolume fsView, CommonHFSCatalogLeafRecord currentDir) {
+
+		for(CommonHFSCatalogLeafRecord rec : fsView.getCatalogFile().listRecords(currentDir)) {
+			if (rec instanceof CommonHFSCatalogFileRecord) {
+				CommonHFSCatalogFileRecord catFileRec =
+								(CommonHFSCatalogFileRecord) rec;
+				CommonHFSCatalogFile catFile = catFileRec.getData();	
+				String txt = org.apache.commons.text.StringEscapeUtils.escapeCsv("hello");
+				println("  [" + catFile.getFileID() + "] \"" +
+								StringEscapeUtils.escapeCsv(StringEscapeUtils.escapeJava(fsView.decodeString(rec.getKey().getNodeName()))) +
+								"\" (" + catFile.getDataFork() .getLogicalSize() + " B)");
+			} else if (rec instanceof CommonHFSCatalogFolderRecord) {
+				CommonHFSCatalogFolderRecord catFolderRec =
+								(CommonHFSCatalogFolderRecord) rec;
+						CommonHFSCatalogFolder catFolder = catFolderRec.getData();
+				println("  [" + catFolder.getFolderID() + "] \"" +
+								StringEscapeUtils.escapeCsv(StringEscapeUtils.escapeJava(fsView.decodeString(catFolderRec.getKey().getNodeName()))) + 
+								"/\"");
+				traverseAndExport(fsView, rec);
+			} else if (rec instanceof CommonHFSCatalogFolderThreadRecord) {
+				// TODO
+			} else if (rec instanceof CommonHFSCatalogFileThreadRecord) {
+				// TODO
+			} else {
+				throw new RuntimeException("Unknown record type: " +
+						rec.getClass());
+			}
+		}
+	}
+
+	public static void printUsageInfo() {
 	// For measurement of the standard terminal width in fixed width environments:
 	// 80:  <-------------------------------------------------------------------------------->
 	println("hfsx - HFSExplorer Command Line Interface");
@@ -1078,10 +1162,12 @@ public class HFSExplorer {
 	//    operation = Operation.TEST;
 	else if(currentArg.equals("systemfileinfo"))
 	    operation = Operation.SYSTEMFILEINFO;
-        else {
-            System.err.println("Unknown operation: " + currentArg);
-            return false;
-        }
+	else if(currentArg.equals("export"))
+	    operation = Operation.EXPORT;
+	else {
+		System.err.println("Unknown operation: " + currentArg);
+		return false;
+	}
 
         if(operation != null) {
             for(++i; i < length; ++i)
