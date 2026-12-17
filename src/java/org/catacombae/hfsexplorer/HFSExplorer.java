@@ -25,6 +25,7 @@ import java.io.InputStreamReader;
 import java.rmi.server.Operation;
 import java.util.ArrayList;
 import java.util.LinkedList;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.commons.text.StringEscapeUtils;
 import org.catacombae.io.ReadableFileStream;
 import org.catacombae.io.ReadableRandomAccessStream;
@@ -83,11 +84,14 @@ public class HFSExplorer {
             "https://catacombae.org/hfsexplorer";
 
     public static BufferedReader stdin = new BufferedReader(new InputStreamReader(System.in));
+	private static enum PartitionChoice { UNSPECIFIED, SINGLE, AUTO; }
     private static class Options {
 	public boolean readAPM = false;
 	public boolean verbose = false;
-	public String partition = null;
+	public PartitionChoice partitionChoice = PartitionChoice.UNSPECIFIED;
+	public int partition = 0;
     }
+
     private static enum Operation {
 	BROWSE,
 	FRAGCHECK,
@@ -132,7 +136,8 @@ public class HFSExplorer {
 	long offset; // Offset in isoRaf where the file system starts
 	long length; // Length of the file system data
 	if(options.readAPM) {
-	    println("Reading the Apple Partition Map...");
+		if (operation != Operation.EXPORT)
+		    println("Reading the Apple Partition Map...");
 	    isoRaf.seek(0x200);
 	    byte[] currentBlock = new byte[512];
 	    byte[] signature = new byte[2];
@@ -1093,15 +1098,20 @@ public class HFSExplorer {
 	println("usage: hfsx [common options] <verb> [verb options] <file/device>");
 	println();
 	println("  Common options:");
-	println("    -apm  Specifies that the HFS partition is embedded within an Apple");
-	println("          Partition Map. The user will be allowed to choose which partition in");
-	println("          the map to attempt reading.");
-	println("    -v    Verbose operation.");
+	println("    -apm   Specifies that the HFS partition is embedded within an Apple");
+	println("           Partition Map. The user will be allowed to choose which partition in");
+	println("           the map to attempt reading.");
+	println("    -p#    Specify which partition in an Apple Partition Map to read, instead");
+	println("           of selecting from a menu.");
+	println("    -pauto Read all available partitions. Only available when using the");
+	println("           export verb.");
+	println("    -v     Verbose operation.");
 	println();
 	println("  Verbs:");
 	println("    browse  Launches a mode where the user can browse the files in a HFS+ file");
 	println("            system.");
 	println("    chfrag  Lists the 10 most fragmented files of the volume.");
+	println("    export  Exports file system contents in CSV format.");
 //	println("    test    Launches a test mode for extensive exploration of file system");
 //	println("            structures. Only for debugging purposes.");
 	println();
@@ -1146,10 +1156,19 @@ public class HFSExplorer {
 		options.readAPM = true;
 	    else if(currentArg.equals("-v"))
 		options.verbose = true;
-		else if ( currentArg.startsWith("-p") )
-			options.partition = currentArg.substring(2);
-	    else
-		println("\"" + currentArg + "\" is not a valid parameter.");
+		else if ( currentArg.equals("-pauto") )
+			options.partitionChoice = PartitionChoice.AUTO;
+		else if (  currentArg.startsWith("-p") && NumberUtils.isCreatable(currentArg.substring(2)) ) {
+			options.partitionChoice = PartitionChoice.SINGLE;
+			try {
+				options.partition = NumberUtils.createInteger(currentArg.substring(2));
+			} catch ( java.lang.NumberFormatException _ ) {
+				println("ERROR: Invalid number provided for -p");
+				return false;
+			}
+		}
+		else
+			println("\"" + currentArg + "\" is not a valid parameter.");
 	}
 
 	// Now comes the verb
@@ -1165,6 +1184,11 @@ public class HFSExplorer {
 	    operation = Operation.EXPORT;
 	else {
 		System.err.println("Unknown operation: " + currentArg);
+		return false;
+	}
+
+	if ( options.partitionChoice == PartitionChoice.AUTO && operation != Operation.EXPORT ) {
+		println("ERROR: -pauto can only be used with the export action.");
 		return false;
 	}
 
