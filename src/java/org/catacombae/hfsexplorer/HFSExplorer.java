@@ -167,7 +167,7 @@ public class HFSExplorer {
 			partNum = options.partition;
 		}
 
-		if (partNum >= partitions.size()) {
+		if (partNum >= partitions.size() || partNum < 0) {
 			println("ERROR: That partition doesn't exist.");
 			System.exit(1);
 		}
