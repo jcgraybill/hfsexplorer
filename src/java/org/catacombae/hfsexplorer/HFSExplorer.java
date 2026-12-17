@@ -136,8 +136,7 @@ public class HFSExplorer {
 	long offset; // Offset in isoRaf where the file system starts
 	long length; // Length of the file system data
 	if(options.readAPM) {
-		if (operation != Operation.EXPORT)
-		    println("Reading the Apple Partition Map...");
+		println("Reading the Apple Partition Map...");
 	    isoRaf.seek(0x200);
 	    byte[] currentBlock = new byte[512];
 	    byte[] signature = new byte[2];
@@ -160,10 +159,21 @@ public class HFSExplorer {
 		}
 		else break;
 	    }
-	    print("Which partition do you wish to explore [0-" + (partitions.size()-1) + "]? ");
-	    int partNum = Integer.parseInt(stdin.readLine());
-	    APMPartition chosenPartition = partitions.get(partNum);
-	    String partitionType = chosenPartition.getPmParTypeAsString();
+		int partNum = 0;
+		if ( options.partitionChoice == PartitionChoice.UNSPECIFIED) {
+		    print("Which partition do you wish to explore [0-" + (partitions.size()-1) + "]? ");
+		    partNum = Integer.parseInt(stdin.readLine());
+		} else if ( options.partitionChoice == PartitionChoice.SINGLE ) {
+			partNum = options.partition;
+		}
+
+		if (partNum >= partitions.size()) {
+			println("ERROR: That partition doesn't exist.");
+			System.exit(1);
+		}
+
+		APMPartition chosenPartition = partitions.get(partNum);
+		String partitionType = chosenPartition.getPmParTypeAsString();
 	    if(!partitionType.trim().equals("Apple_HFS")) {
 		println("The partition is not an HFS partition!");
 		System.exit(0);
@@ -1158,12 +1168,17 @@ public class HFSExplorer {
 		options.verbose = true;
 		else if ( currentArg.equals("-pauto") )
 			options.partitionChoice = PartitionChoice.AUTO;
+		else if ( currentArg.equals("-p#")) {
+			println("ERROR: Use a number with the -p flag (e.g. '-p0' or '-p1'),");
+			println("       not the actual '#' character.");
+			return false;
+		}
 		else if (  currentArg.startsWith("-p") && NumberUtils.isCreatable(currentArg.substring(2)) ) {
 			options.partitionChoice = PartitionChoice.SINGLE;
 			try {
-				options.partition = NumberUtils.createInteger(currentArg.substring(2));
-			} catch ( java.lang.NumberFormatException _ ) {
-				println("ERROR: Invalid number provided for -p");
+				options.partition = Integer.parseInt(currentArg.substring(2));
+			} catch ( java.lang.NumberFormatException e ) {
+				println("ERROR: Invalid value provided for -p");
 				return false;
 			}
 		}
