@@ -86,6 +86,7 @@ public class HFSExplorer {
     private static class Options {
 	public boolean readAPM = false;
 	public boolean verbose = false;
+	public String partition = null;
     }
     private static enum Operation {
 	BROWSE,
@@ -1145,6 +1146,8 @@ public class HFSExplorer {
 		options.readAPM = true;
 	    else if(currentArg.equals("-v"))
 		options.verbose = true;
+		else if ( currentArg.startsWith("-p") )
+			options.partition = currentArg.substring(2);
 	    else
 		println("\"" + currentArg + "\" is not a valid parameter.");
 	}
