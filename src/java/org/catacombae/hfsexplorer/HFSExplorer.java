@@ -84,7 +84,7 @@ public class HFSExplorer {
             "https://catacombae.org/hfsexplorer";
 
     public static BufferedReader stdin = new BufferedReader(new InputStreamReader(System.in));
-	private static enum PartitionChoice { UNSPECIFIED, SINGLE, AUTO; }
+	private static enum PartitionChoice { UNSPECIFIED, SINGLE; }
     private static class Options {
 	public boolean readAPM = false;
 	public boolean verbose = false;
@@ -133,8 +133,9 @@ public class HFSExplorer {
 	else
 	    isoRaf = new ReadableFileStream(operation.getFilename());
 
-	long offset; // Offset in isoRaf where the file system starts
-	long length; // Length of the file system data
+	long offset = 0; // Offset in isoRaf where the file system starts
+	long length = isoRaf.length(); // Length of the file system data
+
 	if(options.readAPM) {
 		println("Reading the Apple Partition Map...");
 	    isoRaf.seek(0x200);
@@ -161,14 +162,18 @@ public class HFSExplorer {
 	    }
 		int partNum = 0;
 		if ( options.partitionChoice == PartitionChoice.UNSPECIFIED) {
-		    print("Which partition do you wish to explore [0-" + (partitions.size()-1) + "]? ");
+			if ( partitions.size() < 1 ) {
+				println("ERROR: No APM partitions found.");
+				System.exit(1);
+			}
+			print("Which partition do you wish to explore [0-" + (partitions.size()-1) + "]? ");
 		    partNum = Integer.parseInt(stdin.readLine());
 		} else if ( options.partitionChoice == PartitionChoice.SINGLE ) {
 			partNum = options.partition;
 		}
 
 		if (partNum >= partitions.size() || partNum < 0) {
-			println("ERROR: That partition doesn't exist.");
+			println("ERROR: That APM partition doesn't exist.");
 			System.exit(1);
 		}
 
@@ -181,10 +186,6 @@ public class HFSExplorer {
 	    println("Parsing partition " + partNum + " (" + chosenPartition.getPmPartNameAsString().trim() + "/" + partitionType.trim() + ")");
 	    offset = (chosenPartition.getPmPyPartStart()+chosenPartition.getPmLgDataStart())*0x200;
 	    length = chosenPartition.getPmDataCnt()*0x200;
-	}
-	else {
-	    offset = 0;
-	    length = isoRaf.length();
 	}
 
         switch(operation) {
@@ -1108,14 +1109,12 @@ public class HFSExplorer {
 	println("usage: hfsx [common options] <verb> [verb options] <file/device>");
 	println();
 	println("  Common options:");
-	println("    -apm   Specifies that the HFS partition is embedded within an Apple");
-	println("           Partition Map. The user will be allowed to choose which partition in");
-	println("           the map to attempt reading.");
-	println("    -p#    Specify which partition in an Apple Partition Map to read, instead");
-	println("           of selecting from a menu.");
-	println("    -pauto Read all available partitions. Only available when using the");
-	println("           export verb.");
-	println("    -v     Verbose operation.");
+	println("    -apm  Specifies that the HFS partition is embedded within an Apple");
+	println("          Partition Map. The user will be allowed to choose which partition in");
+	println("          the map to attempt reading.");
+	println("    -p#   Specify which partition in an Apple Partition Map to read, instead");
+	println("          of selecting from a menu.");
+	println("    -v    Verbose operation.");
 	println();
 	println("  Verbs:");
 	println("    browse  Launches a mode where the user can browse the files in a HFS+ file");
@@ -1166,8 +1165,6 @@ public class HFSExplorer {
 		options.readAPM = true;
 	    else if(currentArg.equals("-v"))
 		options.verbose = true;
-		else if ( currentArg.equals("-pauto") )
-			options.partitionChoice = PartitionChoice.AUTO;
 		else if ( currentArg.equals("-p#")) {
 			println("ERROR: Use a number with the -p flag (e.g. '-p0' or '-p1'),");
 			println("       not the actual '#' character.");
@@ -1202,12 +1199,7 @@ public class HFSExplorer {
 		return false;
 	}
 
-	if ( options.partitionChoice == PartitionChoice.AUTO && operation != Operation.EXPORT ) {
-		println("ERROR: -pauto can only be used with the export action.");
-		return false;
-	}
-
-        if(operation != null) {
+		if(operation != null) {
             for(++i; i < length; ++i)
                 operation.addArg(arguments[i]);
         }
