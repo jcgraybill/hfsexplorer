@@ -1051,18 +1051,21 @@ public class HFSExplorer {
 
 	HFSVolume fsView = hfsHandler.getFSView();
 	CommonHFSCatalogFolderRecord rootRecord = fsView.getCatalogFile().getRootFolder();
-	CommonHFSCatalogFolderRecord currentDir = rootRecord;
+	CommonHFSCatalogFolder currentDir = rootRecord.getData();
+
+	println("  [" + currentDir.getFolderID() + "] \"" +
+		StringEscapeUtils.escapeCsv(StringEscapeUtils.escapeJava(fsView.decodeString(rootRecord.getKey().getNodeName()))) + 
+		"/\"");
+
 	traverseAndExport(fsView, rootRecord);
 	}
 
 	private static void traverseAndExport(HFSVolume fsView, CommonHFSCatalogLeafRecord currentDir) {
-
 		for(CommonHFSCatalogLeafRecord rec : fsView.getCatalogFile().listRecords(currentDir)) {
 			if (rec instanceof CommonHFSCatalogFileRecord) {
 				CommonHFSCatalogFileRecord catFileRec =
 								(CommonHFSCatalogFileRecord) rec;
 				CommonHFSCatalogFile catFile = catFileRec.getData();	
-				String txt = org.apache.commons.text.StringEscapeUtils.escapeCsv("hello");
 				println("  [" + catFile.getFileID() + "] \"" +
 								StringEscapeUtils.escapeCsv(StringEscapeUtils.escapeJava(fsView.decodeString(rec.getKey().getNodeName()))) +
 								"\" (" + catFile.getDataFork() .getLogicalSize() + " B)");
@@ -1074,13 +1077,6 @@ public class HFSExplorer {
 								StringEscapeUtils.escapeCsv(StringEscapeUtils.escapeJava(fsView.decodeString(catFolderRec.getKey().getNodeName()))) + 
 								"/\"");
 				traverseAndExport(fsView, rec);
-			} else if (rec instanceof CommonHFSCatalogFolderThreadRecord) {
-				// TODO
-			} else if (rec instanceof CommonHFSCatalogFileThreadRecord) {
-				// TODO
-			} else {
-				throw new RuntimeException("Unknown record type: " +
-						rec.getClass());
 			}
 		}
 	}
