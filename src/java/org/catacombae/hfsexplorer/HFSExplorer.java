@@ -1169,8 +1169,7 @@ public class HFSExplorer {
 			println("ERROR: Use a number with the -p flag (e.g. '-p0' or '-p1'),");
 			println("       not the actual '#' character.");
 			return false;
-		}
-		else if (  currentArg.startsWith("-p") && NumberUtils.isCreatable(currentArg.substring(2)) ) {
+		} else if (  currentArg.startsWith("-p") && NumberUtils.isCreatable(currentArg.substring(2)) ) {
 			options.partitionChoice = PartitionChoice.SINGLE;
 			try {
 				options.partition = Integer.parseInt(currentArg.substring(2));
